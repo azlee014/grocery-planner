@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: grocery-planner
+    runtime: static
+    # Refresh recipes from anitaetc.com on every deploy; keep the committed copy if the fetch fails.
+    buildCommand: python3 scripts/build_recipes.py || echo "Using committed recipe data"
+    staticPublishPath: ./site
+    headers:
+      - path: /*
+        name: X-Robots-Tag
+        value: noindex, nofollow
