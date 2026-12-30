@@ -215,6 +215,49 @@ def parse_line(line):
     return {"text": text, "item": name, "category": cat, "qty": qty, "unit": unit}
 
 
+# ingredient keyword -> produce name used by site/data/seasonality.json and the EWG lists in app.js
+PRODUCE_KEYS = [
+    ("butternut|kabocha|acorn squash|winter squash|delicata|pumpkin", "winter squash"),
+    ("zucchini|summer squash|yellow squash", "summer squash"),
+    ("sweet potato|yam", "sweet potatoes"), ("potato", "potatoes"),
+    ("tomato(?:es)?(?! paste)", "tomatoes"),
+    ("brussels sprout", "brussels sprouts"), ("broccolini|broccoli", "broccoli"), ("cauliflower", "cauliflower"),
+    ("bok choy", "bok choy"), ("cabbage", "cabbage"), ("collard", "collard greens"), ("swiss chard|chard", "swiss chard"),
+    ("spinach", "spinach"), ("kale", "kale"), ("arugula", "arugula"), ("lettuce|romaine|little gem", "lettuce"),
+    ("radicchio", "radicchio"), ("escarole|endive|chicory", "chicory"), ("greens", "leafy greens"),
+    ("shallot", "shallots"), ("leek", "leeks"), ("scallion|green onion", "scallions"), ("onion", "onions"),
+    ("garlic(?! powder)", "garlic"), ("carrot", "carrots"), ("celery", "celery"), ("fennel bulb|fennel(?! seed)", "fennel"),
+    ("beet", "beets"), ("radish", "radishes"), ("turnip", "turnips"), ("parsnip", "parsnips"),
+    ("jalape", "jalapeños"), ("bell pepper|red pepper(?! flake)|peppers", "peppers"),
+    ("cucumber", "cucumbers"), ("eggplant", "eggplant"), ("mushroom|shiitake|porcini", "mushrooms"),
+    ("corn(?!meal|starch| syrup)", "corn"), ("avocado(?! oil)", "avocado"), ("asparagus", "asparagus"),
+    ("green bean", "green beans"), ("fava", "fava beans"), ("snap pea|peas", "peas"), ("artichoke", "artichokes"),
+    ("strawberr", "strawberries"), ("blueberr", "blueberries"), ("raspberr", "raspberries"), ("blackberr", "blackberries"),
+    ("cherries|cherry(?! tomato)", "cherries"), ("apple(?! cider)", "apples"), ("pear", "pears"),
+    ("lemon", "lemons"), ("lime", "limes"), ("grapefruit", "grapefruit"), ("mandarin|clementine|satsuma", "mandarins"),
+    ("orange(?! blossom)", "oranges"), ("peach", "peaches"), ("plum", "plums"), ("nectarine", "nectarines"),
+    ("apricot", "apricots"), ("fig", "figs"), ("grape(?!fruit)", "grapes"), ("pomegranate", "pomegranates"),
+    ("persimmon", "persimmons"), ("banana", "bananas"), ("pineapple", "pineapple"), ("mango", "mangoes"), ("kiwi", "kiwi"),
+    ("ginger", "ginger"),
+    ("cilantro|parsley|dill|basil|mint|rosemary|sage|tarragon|thyme sprig|fresh thyme|chive|herbs", "fresh herbs"),
+]
+PRODUCE_RE = [(re.compile(r"(?<![a-z])(?:" + rx + ")"), name) for rx, name in PRODUCE_KEYS]
+SHELF_STABLE = re.compile(r"\b(canned|can of|cans|dried|frozen|jarred|paste|powder|ground|bottled)\b")
+
+
+def produce_name(text, category):
+    """Name of the fresh fruit or vegetable on this line, or None (canned, dried and non-produce lines)."""
+    if category not in ("produce", "other"):
+        return None
+    low = text.lower()
+    if SHELF_STABLE.search(low):
+        return None
+    for rx, name in PRODUCE_RE:
+        if rx.search(low):
+            return name
+    return None
+
+
 def servings(yield_text):
     m = re.search(r"(\d+)", yield_text or "")
     if m and not re.search(r"cookie|scone|muffin|pie|cake|loaf|tart|disc|cup|ml|bar", yield_text, re.I):
@@ -278,6 +321,10 @@ def main():
         if not lines:
             continue
         items = [parse_line(l) for l in lines]
+        for it in items:
+            it["produce"] = produce_name(it["text"], it["category"])
+            if re.search(r"\(page \d+\)|\bquantity of\b|\bpages? \d+", it["text"], re.I):
+                it["category"] = "subrecipe"  # made from another recipe in the book, not bought
         tags, fmt, flavor, p, f = tags_for(r, items)
         out.append({
             "id": r["id"][:16],

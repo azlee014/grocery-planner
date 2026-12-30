@@ -41,6 +41,16 @@ textarea{min-height:110px}
 .tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
 .tag{font-size:11px;padding:2px 7px;border-radius:6px;background:var(--cream);color:#5c5345}
 .tag.good{background:var(--leaf);color:var(--forest)}
+.tag.eco{background:#dfeadf;color:#1f5133}
+.tag.save{background:#f3e6c8;color:#6b4e12}
+.tag.warn{background:#f6e0da;color:#7a3523}
+a.tag{text-decoration:none}a.tag:hover{text-decoration:underline}
+.week{background:var(--cream)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:10px}
+.stat{background:#fff;border-radius:10px;padding:10px 12px}
+.stat .n{display:block;font:26px/1.1 Georgia,serif;color:var(--forest)}
+.stat .l{font-size:12px;color:var(--muted)}
+details summary{cursor:pointer}
 .persona{background:var(--forest);color:#f5efdf;border-radius:var(--radius);padding:22px}
 .persona h2{color:#fff;margin:0 0 6px}
 .plan-item{display:flex;gap:12px;align-items:flex-start;justify-content:space-between}

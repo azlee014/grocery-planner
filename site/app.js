@@ -31,6 +31,71 @@
     { id: "r7", label: "Everything else (top-up shop)", match: { all: true }, store: "gus", on: true },
   ];
 
+  // EWG Shopper's Guide to Pesticides in Produce, 2026 edition (as reported in coverage of the March 2026 release).
+  const EWG_URL = "https://www.ewg.org/foodnews/";
+  const DIRTY = new Set(["spinach", "kale", "collard greens", "strawberries", "grapes", "nectarines", "peaches", "cherries", "apples", "blackberries", "pears", "blueberries"]);
+  const CLEAN = new Set(["pineapple", "corn", "avocado", "papaya", "onions", "peas", "asparagus", "cabbage", "cauliflower", "watermelon", "mangoes", "bananas", "carrots", "mushrooms", "kiwi"]);
+  const FROZEN_OK = new Set(["strawberries", "blueberries", "raspberries", "blackberries", "cherries", "peas", "corn", "spinach", "green beans"]);
+  const NO_SEASON_DATA_OK = new Set(["fresh herbs"]); // sold at SF markets most of the year; no seasonality data for herbs
+  const SEAFOOD_WATCH = "https://www.seafoodwatch.org/";
+
+  // San Francisco farmers' markets by day (Edible San Francisco guide, last updated July 2025).
+  const MARKETS_SOURCE = "https://www.ediblesf.com/home/san-francisco-farmers-market-guide";
+  const MARKETS = [
+    { id: "ferry-tue", name: "Ferry Plaza (Foodwise)", day: "Tue", hours: "10am–2pm", where: "Ferry Building", url: "https://foodwise.org/markets/ferry-plaza-farmers-market/" },
+    { id: "hotc-wed", name: "Heart of the City", day: "Wed", hours: "7am–5pm", where: "147 Fulton St (UN Plaza)" },
+    { id: "kaiser-wed", name: "Kaiser Permanente", day: "Wed", hours: "10am–2pm", where: "Geary at St. Joseph's" },
+    { id: "va-wed", name: "VA Medical Center", day: "Wed", hours: "10am–2pm", where: "42nd Ave & Clement" },
+    { id: "castro-wed", name: "Castro", day: "Wed", hours: "3pm–7pm", where: "Noe at Market", seasonal: true },
+    { id: "sfsu-thu", name: "SF State", day: "Thu", hours: "10am–3pm", where: "19th Ave & Holloway" },
+    { id: "ferry-thu", name: "Ferry Plaza (Foodwise)", day: "Thu", hours: "10am–2pm", where: "Ferry Building", url: "https://foodwise.org/markets/ferry-plaza-farmers-market/" },
+    { id: "mission-thu", name: "Mission Community Market", day: "Thu", hours: "3pm–7pm", where: "Mission & 22nd" },
+    { id: "alemany-sat", name: "Alemany", day: "Sat", hours: "6am–2:30pm", where: "100 Alemany Blvd" },
+    { id: "fillmore-sat", name: "Fillmore", day: "Sat", hours: "9am–1pm", where: "1700 O'Farrell St" },
+    { id: "ferry-sat", name: "Ferry Plaza (Foodwise)", day: "Sat", hours: "8am–2pm", where: "Ferry Building", url: "https://foodwise.org/markets/ferry-plaza-farmers-market/", big: true },
+    { id: "noe-sat", name: "Noe Valley", day: "Sat", hours: "8am–1pm", where: "3861 24th St" },
+    { id: "northbeach-sat", name: "North Beach", day: "Sat", hours: "9am–1pm", where: "725 Greenwich St" },
+    { id: "clement-sun", name: "Clement Street", day: "Sun", hours: "9am–2pm", where: "200 Clement St" },
+    { id: "divis-sun", name: "Divisadero", day: "Sun", hours: "10am–2pm", where: "Grove & Divisadero (near the Haight)" },
+    { id: "fortmason-sun", name: "Fort Mason Center", day: "Sun", hours: "9:30am–1:30pm", where: "Marina Blvd" },
+    { id: "innersunset-sun", name: "Inner Sunset", day: "Sun", hours: "9am–1pm", where: "1315 8th Ave" },
+    { id: "hotc-sun", name: "Heart of the City", day: "Sun", hours: "7am–5pm", where: "1182 Market St (UN Plaza)" },
+    { id: "outersunset-sun", name: "Outer Sunset Market & Mercantile", day: "Sun", hours: "9am–1pm", where: "1994 37th Ave" },
+  ];
+
+  // Non-produce items a shopper may prefer to buy from farms at the market.
+  const FM_PREFS = [
+    { id: "meat", label: "Meat (locally raised, pasture-raised or grass-fed)", categories: ["meat"] },
+    { id: "eggs", label: "Eggs (pasture-raised)", items: ["eggs"] },
+    { id: "dairy", label: "Milk, yogurt & cheese", items: ["milk", "greek yogurt", "butter", "heavy cream", "feta", "goat cheese", "ricotta", "cheddar", "mozzarella", "parmesan", "cottage cheese", "cream cheese"] },
+    { id: "seafood", label: "Seafood (local catch)", categories: ["seafood"] },
+    { id: "bread", label: "Bread", categories: ["bakery"] },
+    { id: "honey", label: "Honey, nuts & dried fruit", items: ["honey", "nuts"] },
+  ];
+
+  // "What's usually in your cart?" Each answer quietly sets how particular (tier 0-2) and how
+  // price-minded (value) the shopper is. The rest of the app flexes on those numbers.
+  const CART = [
+    { id: "milk", q: "The milk in your fridge is usually…", options: [
+      ["regular", "Regular", "Whatever's there", { tier: 0 }], ["organic", "Organic", "", { tier: 1 }],
+      ["pastured", "Pasture-raised or local dairy", "Straus, Clover, farm milk", { tier: 2 }],
+      ["plant", "Plant milk", "Oat, almond, soy", { plant: true }], ["none", "I don't buy milk", "", {}]] },
+    { id: "eggs", q: "Your eggs are…", options: [
+      ["cheap", "The best price", "", { tier: 0, value: 1 }], ["cagefree", "Cage-free", "", { tier: 1 }],
+      ["organic", "Organic", "", { tier: 1 }], ["pastured", "Pasture-raised", "", { tier: 2 }], ["none", "I don't buy eggs", "", {}]] },
+    { id: "meat", q: "When you buy chicken or meat, you pick…", options: [
+      ["sale", "What's on sale", "", { tier: 0, value: 1 }], ["organic", "Organic", "", { tier: 1 }],
+      ["pastured", "Pasture-raised or grass-fed", "From a farm I trust", { tier: 2 }], ["rarely", "I rarely eat meat", "", { lowMeat: true }]] },
+    { id: "produce", q: "Your fruit and vegetables are…", options: [
+      ["conventional", "Conventional", "Price and convenience first", { tier: 0, value: 0.5 }],
+      ["sometimes", "Organic when it matters", "Berries, greens", { tier: 1 }],
+      ["mostly", "Mostly organic", "", { tier: 2 }], ["market", "Farmers' market first", "Local and seasonal", { tier: 2, local: true }]] },
+    { id: "style", q: "At checkout, you're the type to…", options: [
+      ["deals", "Hunt for deals", "Coupons, sales, store brands", { value: 2 }], ["bulk", "Buy in bulk", "Stock up and save", { value: 1.5 }],
+      ["mix", "Splurge on a few things", "Save on the rest", { value: 1 }], ["quality", "Pay for quality", "Worth it", { value: 0 }]] },
+  ];
+  const CART_TIER_LABEL = { 0: "conventional", 1: "organic", 2: "pasture-raised" };
+
   const PANTRY_DEFAULT_HAVE = new Set(["salt & pepper", "water", "olive oil", "neutral oil", "baking basics"]);
 
   const QUIZ = [
@@ -56,7 +121,7 @@
   };
 
   const STEPS = [
-    ["household", "Household"], ["diet", "Diet"], ["inspire", "Inspiration"], ["quiz", "Quiz"],
+    ["household", "Household"], ["diet", "Diet"], ["cart", "Your cart"], ["inspire", "Inspiration"], ["quiz", "Quiz"],
     ["plan", "Recipes"], ["pantry", "Pantry"], ["stores", "Stores"], ["list", "Shopping list"],
   ];
 
@@ -73,6 +138,9 @@
     rules: SUGGESTED_RULES.map((r) => ({ id: r.id, store: r.store, on: r.on })),
     extra: "",
     bought: [],
+    cart: {},             // answers to the "Your cart" step
+    fmPrefs: null,        // null until the user touches them; then a list of FM_PREFS ids
+    markets: [],          // farmers' markets the user goes to (empty = show all)
   });
 
   let S = load();
@@ -92,6 +160,105 @@
   const $ = (sel) => document.querySelector(sel);
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const storeName = (id) => (STORES.find((s) => s.id === id) || {}).name || id;
+
+  // ---------- shopper profile (inferred from the cart step) ----------
+  let SEASON = { months: {} };
+  const MONTH = new Date().getMonth() + 1;
+  const MONTH_NAME = new Date().toLocaleString("en-US", { month: "long" });
+
+  function profile() {
+    const tiers = {}; let value = 0, valueN = 0; const flags = {};
+    CART.forEach((q) => {
+      const ans = S.cart[q.id]; if (!ans) return;
+      const meta = q.options.find((o) => o[0] === ans)[3];
+      if (meta.tier != null) tiers[q.id] = meta.tier;
+      if (meta.value != null) { value += meta.value; valueN++; }
+      ["plant", "lowMeat", "local"].forEach((f) => { if (meta[f]) flags[f] = true; });
+    });
+    const vals = Object.values(tiers);
+    const level = vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : 1;
+    const top = vals.length ? Math.max(...vals) : 0;
+    const topCat = Object.keys(tiers).find((k) => tiers[k] === top);
+    // checkout style sets the base; buying eggs and meat on price nudges it up
+    const style = S.cart.style ? CART[4].options.find((o) => o[0] === S.cart.style)[3].value : 1;
+    const cheap = ["eggs", "meat"].filter((k) => ["cheap", "sale"].includes(S.cart[k])).length;
+    const valueLevel = valueN ? Math.min(2, Math.round(style + (cheap >= 2 ? 0.5 : 0))) : 1;
+    const answered = Object.keys(S.cart).length > 0;
+    return { tiers, level, top, topCat, value: valueLevel, flags, answered };
+  }
+  function shopperTitle(p) {
+    const a = ["Easygoing", "Thoughtful", "Particular"][p.level];
+    const b = ["Quality Seeker", "Smart Spender", "Deal Hunter"][p.value];
+    return `${a} ${b}`;
+  }
+  // The FM preferences start from what the shopper already buys, until they change them.
+  function fmPrefs() {
+    if (S.fmPrefs) return S.fmPrefs;
+    const p = profile(); const out = [];
+    if (p.tiers.meat === 2) out.push("meat");
+    if (p.tiers.eggs === 2) out.push("eggs");
+    if (p.tiers.milk === 2) out.push("dairy");
+    return out;
+  }
+  // Category upgrades worth suggesting: the shopper holds a higher standard elsewhere.
+  function upgradeIdeas() {
+    const p = profile(); const ideas = [];
+    if (!p.answered || p.top < 1) return ideas;
+    const PHRASE = {
+      milk: { organic: "organic milk", pastured: "pasture-raised milk" }, eggs: { cagefree: "cage-free eggs", organic: "organic eggs", pastured: "pasture-raised eggs" },
+      meat: { organic: "organic meat", pastured: "pasture-raised meat" },
+      produce: { sometimes: "organic produce", mostly: "mostly organic produce", market: "farmers' market produce" },
+    };
+    const have = PHRASE[p.topCat][S.cart[p.topCat]];
+    const want = { milk: "dairy", eggs: "eggs", meat: "meat" };
+    Object.keys(want).forEach((k) => {
+      if (k === p.topCat || p.tiers[k] == null || p.tiers[k] >= p.top) return;
+      if (k === "meat" && p.flags.lowMeat) return;
+      const label = { milk: "organic or pasture-raised milk and yogurt", eggs: "pasture-raised eggs", meat: "pasture-raised or grass-fed meat" }[k];
+      ideas.push({ pref: want[k], label, have, text: `You already buy ${have}, so ${label} may be worth a try.` });
+    });
+    return ideas;
+  }
+
+  // ---------- seasonality & produce guidance ----------
+  function inSeason(name) {
+    if (!name) return null;
+    if (NO_SEASON_DATA_OK.has(name)) return true;
+    const m = SEASON.months[name];
+    if (!m) return null;        // not grown locally or no data (bananas, ginger, pineapple…)
+    return m.includes(MONTH);
+  }
+  function produceStatus(a) {
+    const names = [...new Set(a.produce)].filter(Boolean);
+    if (!names.length) return { names, status: null };
+    const st = names.map(inSeason);
+    if (st.every((x) => x === true)) return { names, status: "in" };
+    if (st.some((x) => x === false)) return { names, status: "out", outNames: names.filter((n, i) => st[i] === false) };
+    return { names, status: "unknown" };
+  }
+  function tipsFor(a, store) {
+    const p = profile(); const tips = [];
+    const ps = produceStatus(a);
+    if (ps.status === "in") tips.push({ cls: "good", t: "🌱 In season" });
+    if (ps.status === "out") {
+      tips.push({ cls: "warn", t: `Out of season locally in ${MONTH_NAME}` });
+      if (ps.outNames.some((n) => FROZEN_OK.has(n)) && (p.level >= 1 || p.value >= 1)) tips.push({ cls: "save", t: "Frozen works here and costs less" });
+    }
+    if (ps.status === "unknown" && ps.names.some((n) => !SEASON.months[n])) tips.push({ cls: "", t: "No local season data" });
+    const dirty = ps.names.filter((n) => DIRTY.has(n));
+    const clean = ps.names.filter((n) => CLEAN.has(n));
+    if (dirty.length && p.level >= 1) tips.push({ cls: "eco", t: "Worth buying organic (Dirty Dozen)", href: EWG_URL });
+    else if (dirty.length && p.level === 0 && p.value < 2) tips.push({ cls: "", t: "If you buy one thing organic, make it this", href: EWG_URL });
+    if (clean.length && (p.value >= 1 || p.level >= 1)) tips.push({ cls: "save", t: "Conventional is fine (Clean Fifteen)", href: EWG_URL });
+    if (a.category === "meat" && !(p.flags.lowMeat)) {
+      if (p.answered && p.top >= 1 && (p.tiers.meat == null || p.tiers.meat < p.top)) tips.push({ cls: "eco", t: "Try pasture-raised or grass-fed" });
+      if (p.value >= 1 && store === "costco") tips.push({ cls: "save", t: "Bulk pack: freeze what you won't use this week" });
+    }
+    if (a.item === "eggs" && p.answered && p.top >= 1 && (p.tiers.eggs == null || p.tiers.eggs < p.top)) tips.push({ cls: "eco", t: "Try pasture-raised" });
+    if (a.category === "seafood" && p.level >= 1) tips.push({ cls: "eco", t: "Check Seafood Watch for a Best Choice", href: SEAFOOD_WATCH });
+    if (store === "costco" && p.value >= 1 && ["pantry", "basics"].includes(a.category)) tips.push({ cls: "save", t: "Bulk lasts for weeks" });
+    return tips;
+  }
 
   // ---------- recipe filtering & scoring ----------
   function excludeTerms() {
@@ -125,6 +292,17 @@
       if (r.time <= lim) s += 1; else s -= Math.min(3, (r.time - lim) / 30);
     }
     if (S.household.batch && t.has("batch-friendly")) { s += 1.5; why.push("batch-friendly"); }
+    const prof = profile();
+    const fresh = r.ingredients.filter((i) => i.produce && !NO_SEASON_DATA_OK.has(i.produce));
+    if (fresh.length) {
+      const share = fresh.filter((i) => inSeason(i.produce) === true).length / fresh.length;
+      s += share * (prof.level >= 1 || prof.flags.local ? 3 : 1.5);
+      if (share >= 0.75 && fresh.length >= 2) why.push("in season now");
+    }
+    if ((prof.level >= 1 || prof.flags.lowMeat) && t.has("vegetarian") && S.diet.style === "any") { s += 0.8; }
+    if (prof.value >= 1 && itemSet(r).size && [...itemSet(r)].some((x) => ["lentils", "chickpeas", "white beans", "black beans", "eggs", "tofu"].includes(x))) {
+      s += prof.value * 0.6; why.push("budget-friendly protein");
+    }
     const picked = S.picks.includes(r.id);
     if (S.picks.length) {
       const sets = S.picks.map((id) => BY_ID[id]).filter(Boolean).map(itemSet);
@@ -219,7 +397,11 @@
       const r = BY_ID[p.id]; if (!r) return;
       const scale = p.servings / (r.servings || 4);
       r.ingredients.forEach((ing) => {
-        const a = agg[ing.item] || (agg[ing.item] = { item: ing.item, category: ing.category, amounts: {}, loose: 0, recipes: new Set(), lines: [] });
+        if (ing.category === "subrecipe") return;   // "1 quantity of the dressing (page 43)": made from the recipe's other lines
+        // fresh produce is listed by type ("spinach", "winter squash") so each can follow its own season
+        const key = ing.produce || ing.item;
+        const a = agg[key] || (agg[key] = { item: key, category: ing.category, amounts: {}, loose: 0, recipes: new Set(), lines: [], produce: [] });
+        if (ing.produce) a.produce.push(ing.produce);
         if (ing.qty != null) { const u = ing.unit || "count"; a.amounts[u] = (a.amounts[u] || 0) + ing.qty * scale; } else a.loose++;
         a.recipes.add(r.title); a.lines.push(ing.text);
       });
@@ -283,12 +465,23 @@
         return { store: ok(r.store) ? r.store : fallback(), why: "your instruction" };
       }
     }
+    if (ok("fm")) {
+      for (const id of fmPrefs()) {
+        const pref = FM_PREFS.find((x) => x.id === id); if (!pref) continue;
+        if ((pref.categories || []).includes(a.category) || (pref.items || []).includes(a.item)) return { store: "fm", why: "you prefer it from the market" };
+      }
+    }
+    let skippedSeason = false;
     for (const rr of S.rules) {
       if (!rr.on) continue;
       const def = SUGGESTED_RULES.find((x) => x.id === rr.id); if (!def) continue;
       const m = def.match;
       const hit = m.all || (m.categories || []).includes(a.category) || (m.items || []).includes(a.item);
-      if (hit) return { store: ok(rr.store) ? rr.store : fallback(), why: def.label };
+      if (!hit) continue;
+      // Farmers' markets only sell what's growing: send out-of-season or non-local produce elsewhere.
+      if (rr.store === "fm" && a.category === "produce" && produceStatus(a).status !== "in") { skippedSeason = true; continue; }
+      const store = ok(rr.store) ? rr.store : fallback();
+      return { store, why: skippedSeason ? "not at the market this time of year" : def.label };
     }
     return { store: fallback(), why: "default" };
   }
@@ -349,6 +542,15 @@
         <div class="field" style="margin-top:14px"><label class="lbl" for="exclude">Never include (comma-separated)</label>
         <input type="text" id="exclude" data-text="diet.exclude" value="${esc(d.exclude)}" placeholder="e.g. mushrooms, cilantro, pork"></div></div>
       <p class="muted small">${RECIPES.filter((r) => savory(r) && fitsDiet(r)).length} of your savory recipes fit.</p>`;
+    },
+    cart() {
+      const p = profile();
+      const n = Object.keys(S.cart).length;
+      return `<h1>What's usually in your cart?</h1><p class="lede">No wrong answers. This helps the app know which tips are useful to you and which would just be noise.</p>
+      ${CART.map((q, i) => `<div class="card"><label class="lbl"><b>${i + 1}. ${esc(q.q)}</b></label><div class="chips">
+        ${q.options.map((o) => `<button type="button" class="chip" data-set="cart.${q.id}" data-val="${o[0]}" aria-pressed="${S.cart[q.id] === o[0]}" title="${esc(o[2])}">${esc(o[1])}</button>`).join("")}</div></div>`).join("")}
+      ${n >= 3 ? `<div class="persona" aria-live="polite"><div class="small" style="opacity:.8;text-transform:uppercase;letter-spacing:1.5px">Your shopping style</div>
+        <h2>The ${shopperTitle(p)}</h2><p style="margin:0">${shopperBlurb(p)}</p></div>` : `<p class="muted small">Answer ${3 - n} more to see your shopping style.</p>`}`;
     },
     inspire() {
       const q = inspireQuery.toLowerCase();
@@ -415,6 +617,7 @@
         return `<div class="rule"><input type="checkbox" data-ruleon="${def.id}" ${r.on ? "checked" : ""} aria-label="use rule"><span style="flex:1">${esc(def.label)}</span>
         <select data-rulestore="${def.id}" aria-label="store for ${esc(def.label)}">${STORES.map((s) => `<option value="${s.id}" ${s.id === r.store ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></div>`; }).join("")}
       </div>
+      ${S.stores.includes("fm") ? marketPrefsCard() : ""}
       <div class="card"><label class="lbl" for="extra"><b>Anything else?</b> <span class="muted small">One instruction per line.</span></label>
       <textarea id="extra" data-text="extra" placeholder="eggs at the farmers market&#10;salmon from Gus's&#10;skip Costco this week&#10;buy organic berries">${esc(S.extra)}</textarea>
       <p class="muted small">Lines like "<i>item</i> at <i>store</i>" or "skip <i>store</i>" change the routing. Anything else is kept as a note on your list.</p>
@@ -427,13 +630,17 @@
       buy.forEach((a) => { const r = routeItem(a, extra); const k = r.store || "none"; (by[k] = by[k] || []).push(Object.assign({ why: r.why }, a)); });
       const order = STORES.map((s) => s.id).concat(["none"]).filter((k) => by[k]);
       const recipes = (S.plan || []).map((p) => BY_ID[p.id]).filter(Boolean);
+      const tipHtml = (a, k) => tipsFor(a, k).map((t) => t.href
+        ? `<a class="tag ${t.cls}" href="${t.href}" target="_blank" rel="noopener">${esc(t.t)}</a>` : `<span class="tag ${t.cls}">${esc(t.t)}</span>`).join("");
       return `<h1>Your shopping list</h1><p class="lede">${buy.length} items across ${order.length} store${order.length === 1 ? "" : "s"} for ${S.household.people} ${S.household.people === 1 ? "person" : "people"}. Amounts are scaled from each recipe's servings and rounded.</p>
+      ${weekCard(buy, by, recipes)}
       <div class="row noprint" style="margin-bottom:16px"><button type="button" class="btn" data-copy>Copy list as text</button><button type="button" class="btn" data-print>Print</button></div>
       ${order.map((k) => `<div class="card"><div class="store-head"><h2>${k === "none" ? "No store selected" : esc(storeName(k))}</h2><span class="muted small">${by[k].length} items</span></div>
         <div class="checklist" style="margin-top:10px">${by[k].sort((a, b) => a.category.localeCompare(b.category) || a.item.localeCompare(b.item)).map((a) => {
           const got = S.bought.includes(a.item);
           return `<label class="check"><input type="checkbox" data-bought="${esc(a.item)}" ${got ? "checked" : ""}><span class="${got ? "done-item" : ""}">${esc(a.item)} <b>${esc(amountText(a))}</b>
-          <span class="sub" title="${esc(a.lines.join("\n"))}">${esc([...a.recipes].join(", "))}</span></span></label>`; }).join("")}</div></div>`).join("")}
+          <span class="sub" title="${esc(a.lines.join("\n"))}">${esc([...a.recipes].join(", "))}${/^(you|your|not )/.test(a.why || "") ? " · " + esc(a.why) : ""}</span><span class="tags">${tipHtml(a, k)}</span></span></label>`; }).join("")}</div>
+        ${k === "fm" ? marketsPanel(by[k]) : ""}</div>`).join("")}
       ${extra.notes.length ? `<div class="card"><h2 style="margin-top:0">Your notes</h2><ul>${extra.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></div>` : ""}
       <div class="card"><h2 style="margin-top:0">Recipes this week</h2><ul>${recipes.map((r) => `<li>${esc(r.title)}${r.url ? ` · <a href="${esc(r.url)}" target="_blank" rel="noopener">original</a>` : ""}</li>`).join("")}</ul>
       <p class="muted small">Hover an item to see the exact recipe lines it came from. Open <a href="${LIBRARY_URL}" target="_blank" rel="noopener">your recipe library</a> for the full methods.</p></div>`;
@@ -449,6 +656,71 @@
     return `<div class="persona" aria-live="polite"><div class="small" style="opacity:.8;text-transform:uppercase;letter-spacing:1.5px">Your cooking personality</div>
       <h2>${name}</h2><p style="margin:0">${PERSONA_BLURB[q.format]} ${time} ${adv}${rhythm}</p></div>`;
   }
+  // A small, honest scoreboard: counts only, no invented savings or carbon numbers.
+  function weekCard(buy, by, recipes) {
+    const p = profile();
+    const fresh = buy.filter((a) => a.category === "produce" && produceStatus(a).status);
+    const inS = fresh.filter((a) => produceStatus(a).status === "in").length;
+    const meatless = (S.plan || []).filter((x) => BY_ID[x.id] && BY_ID[x.id].tags.includes("vegetarian")).length;
+    const local = (by.fm || []).length;
+    const savers = buy.reduce((n, a) => n + tipsFor(a, routeItem(a, parseExtra()).store).filter((t) => t.cls === "save").length, 0);
+    const stats = [
+      [`${inS}/${fresh.length}`, "fresh produce in season"],
+      [`${meatless}/${(S.plan || []).length}`, "meatless meals"],
+      [String(local), "items from local farms"],
+    ];
+    if (p.value >= 1) stats.push([String(savers), "money-saving tips"]);
+    const challenge = weeklyChallenge(p, buy);
+    return `<div class="card week"><div class="row" style="justify-content:space-between"><b>Your week</b>${p.answered ? `<span class="muted small">The ${shopperTitle(p)}</span>` : ""}</div>
+      <div class="stats">${stats.map(([n, l]) => `<div class="stat"><span class="n">${n}</span><span class="l">${l}</span></div>`).join("")}</div>
+      ${challenge ? `<div class="banner" style="margin:12px 0 0">🎯 <b>Try this week:</b> ${esc(challenge)}</div>` : ""}</div>`;
+  }
+  function weeklyChallenge(p, buy) {
+    const has = (pred) => buy.some(pred);
+    const ideas = upgradeIdeas();
+    if (ideas.length) return `pick up ${ideas[0].label} at the market. You already buy ${ideas[0].have}, so see if you like them as much.`;
+    if (p.level === 0 && has((a) => a.produce.some((n) => DIRTY.has(n)))) return "buy just one Dirty Dozen item organic. Start with whatever leafy green or berry is on your list.";
+    if (has((a) => a.category === "produce" && produceStatus(a).status === "out")) return "swap one out-of-season item for something on the market list, or use frozen.";
+    if (p.value >= 1) return "cook the batch recipe twice as big and freeze half for next week.";
+    return "bring your own bags and buy loose produce instead of packaged.";
+  }
+  function marketPrefsCard() {
+    const prefs = fmPrefs(); const ideas = upgradeIdeas();
+    const seasonal = needed().filter((a) => a.category === "produce" && !S.pantryHave.includes(a.item));
+    const inNow = seasonal.filter((a) => produceStatus(a).status === "in").map((a) => a.item);
+    const outNow = seasonal.filter((a) => produceStatus(a).status !== "in").map((a) => a.item);
+    return `<div class="card"><label class="lbl"><b>Farmers' market</b></label>
+      <p class="small" style="margin-top:0">Produce goes to the market only when it's in season in ${MONTH_NAME}.
+      ${inNow.length ? `<br><span class="ok">🌱 At the market now: ${esc(inNow.join(", "))}</span>` : ""}
+      ${outNow.length ? `<br><span class="note">Elsewhere this week (out of season or not grown locally): ${esc(outNow.join(", "))}</span>` : ""}</p>
+      <label class="lbl" style="margin-top:12px">Also buy these from the market</label>
+      ${FM_PREFS.map((f) => `<label class="check"><input type="checkbox" data-fmpref="${f.id}" ${prefs.includes(f.id) ? "checked" : ""}><span>${esc(f.label)}</span></label>`).join("")}
+      ${ideas.length ? `<div class="banner" style="margin-top:10px">${ideas.map((i) => `💡 ${esc(i.text)}${prefs.includes(i.pref) ? "" : ` <button type="button" class="textbtn" data-fmadd="${i.pref}">Add to market list</button>`}`).join("<br>")}</div>` : ""}
+      <label class="lbl" style="margin-top:12px">Markets you go to <span class="muted small">(leave empty to see all)</span></label>
+      <div class="chips">${MARKETS.map((m) => chip("markets", m.id, `${m.day} · ${m.name}`, S.markets)).join("")}</div></div>`;
+  }
+  function marketsPanel(items) {
+    const list = S.markets.length ? MARKETS.filter((m) => S.markets.includes(m.id)) : MARKETS;
+    const needsFarm = items.some((a) => a.category !== "produce");
+    return `<details class="small" style="margin-top:10px" ${S.markets.length ? "open" : ""}><summary><b>Where to go</b> (${list.length} market${list.length === 1 ? "" : "s"})</summary>
+      <p class="muted">Any of these may carry what's in season. Stalls change week to week, so this is not an inventory check.
+      ${needsFarm ? " For meat, eggs and dairy, larger markets have more farms to pick from: Foodwise says Saturday's Ferry Plaza market has more than 100 vendors." : ""}</p>
+      <ul>${list.map((m) => `<li><b>${esc(m.day)}</b> ${m.url ? `<a href="${m.url}" target="_blank" rel="noopener">${esc(m.name)}</a>` : esc(m.name)}, ${esc(m.hours)}, ${esc(m.where)}${m.seasonal ? " (seasonal)" : ""}</li>`).join("")}</ul>
+      <p class="muted">Days and hours from <a href="${MARKETS_SOURCE}" target="_blank" rel="noopener">Edible San Francisco</a> (July 2025). Check before you go.</p></details>`;
+  }
+  function shopperBlurb(p) {
+    const lvl = [
+      "You'll get a short list with a few easy wins, like the one item most worth buying organic.",
+      "You'll see what's in season, where organic is worth it, and where conventional is just fine.",
+      "You'll see seasonality, organic picks, and farm-raised options for meat, eggs and dairy at the market.",
+    ][p.level];
+    const val = [
+      " Price tips stay quiet.",
+      " You'll also see where to save, like Clean Fifteen produce and frozen berries out of season.",
+      " Savings come first: bulk staples, cheap proteins like beans and lentils, and where conventional is fine.",
+    ][p.value];
+    return lvl + val;
+  }
   function parseHtml(extra) {
     return extra.parsed.map((p) => `<li class="${p.ok ? "ok" : "note"}">${p.ok ? "✓" : "✎"} “${esc(p.line)}”: ${esc(p.msg)}</li>`).join("");
   }
@@ -461,7 +733,7 @@
   // ---------- events ----------
   function getPath(path) { return path.split(".").reduce((o, k) => o[k], S); }
   function setPath(path, v) { const ks = path.split("."); const last = ks.pop(); ks.reduce((o, k) => o[k], S)[last] = v; }
-  const PLAN_INPUTS = /^(household|diet|quiz|picks)/;
+  const PLAN_INPUTS = /^(household|diet|quiz|picks|cart)/;
   function invalidate(path) { if (PLAN_INPUTS.test(path)) { if (S.plan) buildPlan(true); S._pantryInit = false; } }
 
   document.addEventListener("click", (e) => {
@@ -474,6 +746,7 @@
     if (d.toggle) { const a = getPath(d.toggle); const i = a.indexOf(d.val); if (i >= 0) a.splice(i, 1); else a.push(d.val); invalidate(d.toggle); save(); return render(); }
     if (d.pick) { const i = S.picks.indexOf(d.pick); if (i >= 0) S.picks.splice(i, 1); else S.picks.push(d.pick); invalidate("picks"); save(); return render(); }
     if (d.swap) return swap(+d.swap);
+    if (d.fmadd) { const set = new Set(fmPrefs()); set.add(d.fmadd); S.fmPrefs = [...set]; save(); return render(); }
     if (d.lock) { const p = S.plan[+d.lock]; p.locked = !p.locked; S._pantryInit = false; save(); return render(); }
     if (d.reshuffle != null) { S.plan.forEach((p) => { if (!p.locked) p.id = null; }); buildPlanFromCurrent(); return render(); }
     if (d.haveall) { const set = new Set(S.pantryHave); needed().filter((a) => a.category === d.haveall).forEach((a) => set.add(a.item)); S.pantryHave = [...set]; syncStaples(); save(); return render(); }
@@ -490,6 +763,7 @@
     if (d.check) { setPath(d.check, t.checked); invalidate(d.check); save(); return render(); }
     if (d.have) { const set = new Set(S.pantryHave); t.checked ? set.add(d.have) : set.delete(d.have); S.pantryHave = [...set]; syncStaples(); save(); return; }
     if (d.remember != null) { S.rememberStaples = t.checked; syncStaples(); save(); return; }
+    if (d.fmpref) { const set = new Set(fmPrefs()); t.checked ? set.add(d.fmpref) : set.delete(d.fmpref); S.fmPrefs = [...set]; save(); return render(); }
     if (d.ruleon) { S.rules.find((r) => r.id === d.ruleon).on = t.checked; save(); return; }
     if (d.rulestore) { S.rules.find((r) => r.id === d.rulestore).store = t.value; save(); return; }
     if (d.bought) { const set = new Set(S.bought); t.checked ? set.add(d.bought) : set.delete(d.bought); S.bought = [...set]; save(); return render(); }
@@ -522,7 +796,8 @@
     navigator.clipboard.writeText(txt).then(() => alert("Copied."), () => prompt("Copy your list:", txt));
   }
 
-  fetch("data/recipes.json").then((r) => r.json()).then((data) => {
+  fetch("data/seasonality.json").then((r) => r.json()).then((d) => { SEASON = d; }).catch(() => { /* no seasonality: produce stays at its rule's store */ })
+    .then(() => fetch("data/recipes.json")).then((r) => r.json()).then((data) => {
     RECIPES = data.recipes; BY_ID = Object.fromEntries(RECIPES.map((r) => [r.id, r]));
     S.picks = S.picks.filter((id) => BY_ID[id]);
     render();
